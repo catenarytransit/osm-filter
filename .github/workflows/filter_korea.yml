@@ -2,6 +2,11 @@ name: Filter South Korea stations
 
 on:
   workflow_call:
+  workflow_dispatch:
+    
+permissions:
+  contents: write
+  packages: write
 
 jobs:
   upload-release-asset:
