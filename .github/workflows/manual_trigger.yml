@@ -43,3 +43,7 @@ jobs:
     uses: ./.github/workflows/filter_malaysia.yml
   call-update-europe:
     uses: ./.github/workflows/filter_europe.yml
+  call-update-ile-de-france:
+    uses: ./.github/workflows/filter_ile_de_france.yml
+  call-update-guangdong:
+    uses: ./.github/workflows/filter_guangdong.yml

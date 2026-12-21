@@ -1,0 +1,33 @@
+name: Filter Ile-de-France files
+
+on:
+  workflow_call:
+
+jobs:
+  upload-release-asset:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: APT Update
+        run: sudo apt update
+
+      - name: Install OSM tools
+        run: sudo apt install osmium-tool osmctools
+
+      - name: Download
+        run: wget https://download.geofabrik.de/europe/france/ile-de-france-latest.osm.pbf -O ile-de-france-latest.osm.pbf
+
+      - name: Filter for Pfaedle
+        run: osmium tags-filter -o pfaedle-filtered-ile-de-france-latest.osm.pbf --expressions=pfaedle-filter-all.txt ile-de-france-latest.osm.pbf
+
+      - name: Upload filtered
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload latest pfaedle-filtered-ile-de-france-latest.osm.pbf --clobber
+        shell: bash
