@@ -36,3 +36,8 @@ jobs:
     uses: ./.github/workflows/filter_spain.yml
   call-update-aus-regions:
     uses: ./.github/workflows/filter_aus_regions.yml
+
+  call-update-north-america:
+    uses: ./.github/workflows/filter_north_america.yml
+  call-update-malaysia:
+    uses: ./.github/workflows/filter_malaysia.yml

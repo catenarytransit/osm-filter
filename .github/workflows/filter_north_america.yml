@@ -1,0 +1,54 @@
+name: Filter North America (US + Canada + Mexico) files
+
+on:
+  workflow_call:
+
+jobs:
+  upload-release-asset:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: APT Update
+        run: sudo apt update
+
+      - name: Install OSM tools
+        run: sudo apt install osmium-tool osmctools
+
+      # Each country is downloaded and filtered one at a time, and the raw
+      # extract is deleted straight away, to stay within the runner's disk.
+      - name: Download and filter US, Canada and Mexico for Pfaedle
+        run: |
+          for region in us canada mexico; do
+            wget -q "https://download.geofabrik.de/north-america/${region}-latest.osm.pbf"
+            osmium tags-filter -o "pfaedle-filtered-${region}-tmp.osm.pbf" --expressions=pfaedle-filter-all.txt "${region}-latest.osm.pbf"
+            rm "${region}-latest.osm.pbf"
+          done
+
+      - name: Merge
+        run: |
+          osmium merge -o pfaedle-filtered-north-america-latest.osm.pbf pfaedle-filtered-*-tmp.osm.pbf
+          rm pfaedle-filtered-*-tmp.osm.pbf
+          ls -lh pfaedle-filtered-north-america-latest.osm.pbf
+
+      - name: "Split and Upload North America filtered chunks"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          split -b 1G --numeric-suffixes pfaedle-filtered-north-america-latest.osm.pbf pfaedle-filtered-north-america-latest-chunk-
+
+          count=$(ls pfaedle-filtered-north-america-latest-chunk-* | wc -l)
+          echo "Created $count chunks."
+          echo "$count" > pfaedle-filtered-north-america-latest-chunk-count.txt
+
+          gh release upload latest pfaedle-filtered-north-america-latest-chunk-count.txt --clobber
+          for file in pfaedle-filtered-north-america-latest-chunk-[0-9]*; do
+            echo "Uploading chunk: $file"
+            gh release upload latest "$file" --clobber
+          done
+        shell: bash
