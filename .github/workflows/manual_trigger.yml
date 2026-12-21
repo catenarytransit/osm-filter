@@ -41,3 +41,5 @@ jobs:
     uses: ./.github/workflows/filter_north_america.yml
   call-update-malaysia:
     uses: ./.github/workflows/filter_malaysia.yml
+  call-update-europe:
+    uses: ./.github/workflows/filter_europe.yml

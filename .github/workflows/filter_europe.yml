@@ -1,0 +1,62 @@
+name: Filter Europe files
+
+on:
+  workflow_call:
+
+jobs:
+  upload-release-asset:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: APT Update
+        run: sudo apt update
+
+      - name: Install OSM tools
+        run: sudo apt install osmium-tool osmctools jq
+
+      # Geofabrik's europe-latest is far too large for the runner's disk, so
+      # each country is downloaded and filtered one at a time and the raw
+      # extract is deleted straight away. The aggregate extracts (alps,
+      # britain-and-ireland, dach, united-kingdom) overlap the country ones and
+      # are skipped, as is Russia (not a Flix/BlaBlaCar market).
+      - name: Download and filter each country for Pfaedle
+        run: |
+          mkdir parts
+          curl -sL https://download.geofabrik.de/index-v1-nogeom.json -o index.json
+          jq -r '.features[].properties
+                 | select(.parent == "europe")
+                 | select(.id | IN("alps","britain-and-ireland","dach","united-kingdom","russia") | not)
+                 | "\(.id) \(.urls.pbf)"' index.json > countries.txt
+          wc -l countries.txt
+          while read -r id url; do
+            echo "== $id"
+            wget -q --tries=3 "$url" -O raw.osm.pbf
+            osmium tags-filter -o "parts/$id.osm.pbf" --expressions=pfaedle-filter-all.txt raw.osm.pbf
+            rm raw.osm.pbf
+          done < countries.txt
+          du -sh parts
+
+      # The merge is streamed straight into split, and each 1 GB chunk is
+      # uploaded and deleted as it is written, so the full merged file never
+      # sits on disk.
+      - name: Merge, split and upload chunks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -o pipefail
+          export LIST="$PWD/uploaded.txt"
+          : > "$LIST"
+          osmium merge parts/*.osm.pbf -f pbf -o - \
+            | split -b 1G -d --filter='cat > "$FILE" && echo "$FILE" >> "$LIST" && gh release upload latest "$FILE" --clobber && rm "$FILE"' \
+                - pfaedle-filtered-europe-latest-chunk-
+          count=$(wc -l < "$LIST")
+          echo "Uploaded $count chunks."
+          echo "$count" > pfaedle-filtered-europe-latest-chunk-count.txt
+          gh release upload latest pfaedle-filtered-europe-latest-chunk-count.txt --clobber
